@@ -26,6 +26,9 @@ const DEFAULT_HIGH_SCORES: Record<SutraId, number> = {
   urdhva: 0,
   ekadhikena: 0,
   digital_root: 0,
+  addition_subtraction: 0,
+  proportionately: 0,
+  base_multiplication: 0,
 };
 
 export function getLocalDateString(date = new Date()): string {
@@ -51,6 +54,12 @@ export function loadHighScores(): Record<SutraId, number> {
       urdhva: typeof parsed.urdhva === 'number' ? parsed.urdhva : 0,
       ekadhikena: typeof parsed.ekadhikena === 'number' ? parsed.ekadhikena : 0,
       digital_root: typeof parsed.digital_root === 'number' ? parsed.digital_root : 0,
+      addition_subtraction:
+        typeof parsed.addition_subtraction === 'number' ? parsed.addition_subtraction : 0,
+      proportionately:
+        typeof parsed.proportionately === 'number' ? parsed.proportionately : 0,
+      base_multiplication:
+        typeof parsed.base_multiplication === 'number' ? parsed.base_multiplication : 0,
     };
   } catch {
     return { ...DEFAULT_HIGH_SCORES };
@@ -87,7 +96,15 @@ export function loadPreferences(): {
       timerDuration?: number;
       soundEnabled?: boolean;
     };
-    const validSutras: SutraId[] = ['nikhilam', 'urdhva', 'ekadhikena', 'digital_root'];
+    const validSutras: SutraId[] = [
+      'nikhilam',
+      'urdhva',
+      'ekadhikena',
+      'digital_root',
+      'addition_subtraction',
+      'proportionately',
+      'base_multiplication',
+    ];
     const selectedSutra =
       parsed.selectedSutra && validSutras.includes(parsed.selectedSutra)
         ? parsed.selectedSutra

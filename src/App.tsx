@@ -583,7 +583,7 @@ export default function App() {
               <div
                 role="listbox"
                 aria-label="Select Vedic Math Sutra"
-                className="absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-700 bg-[#1E293B] shadow-2xl"
+                className="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-[60dvh] overflow-y-auto rounded-xl border border-slate-700 bg-[#1E293B] shadow-2xl"
               >
                 {SUTRAS.map((sutra) => {
                   const isActive = sutra.id === selectedSutra;
@@ -618,14 +618,14 @@ export default function App() {
           </div>
 
           {/* Desktop Sutra Selector List */}
-          <div className="hidden lg:flex lg:flex-col lg:gap-3">
-            <div className="flex items-center justify-between">
+          <div className="hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-2">
+            <div className="flex shrink-0 items-center justify-between">
               <h2 className="text-xs font-semibold tracking-wide text-slate-400">
                 Select Sutra
               </h2>
               <span className="text-xs text-slate-500">Switching resets session</span>
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto pr-0.5">
               {SUTRAS.map((sutra) => {
                 const isActive = sutra.id === selectedSutra;
                 return (
@@ -633,7 +633,7 @@ export default function App() {
                     key={sutra.id}
                     type="button"
                     onClick={() => handleSelectSutra(sutra.id)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${
+                    className={`flex w-full shrink-0 items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition ${
                       isActive
                         ? 'border-amber-500/70 bg-[#1E293B] shadow-sm'
                         : 'border-slate-800 bg-[#1E293B]/45 hover:border-slate-700 hover:bg-[#1E293B]/80'
@@ -663,12 +663,12 @@ export default function App() {
             </div>
 
             {/* Desktop Sutra Mental Tip Card */}
-            <div className="rounded-xl border border-slate-800 bg-[#1E293B]/45 p-4">
+            <div className="rounded-xl border border-slate-800 bg-[#1E293B]/45 p-3.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-amber-400">
                 <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Mental Rule</span>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
                 {activeSutraMeta.ruleSummary}
               </p>
             </div>
