@@ -784,16 +784,31 @@ export default function App() {
             )}
 
             {/* Center Problem & Answer Readout */}
-            <div className="my-auto flex flex-col items-center justify-center gap-2.5 sm:gap-4 py-1">
-              <div
-                className={`text-center font-math font-bold tracking-tight text-slate-50 ${
-                  problem.isPromptText
-                    ? 'text-[clamp(1.35rem,4.5vw,2.25rem)]'
-                    : 'text-[clamp(1.75rem,6.5vw,3rem)]'
-                }`}
-              >
-                {problem.display}
-              </div>
+            <div className="my-auto flex flex-col items-center justify-center gap-2.5 sm:gap-3.5 py-1">
+              {problem.topNumber !== undefined &&
+              problem.bottomNumber !== undefined &&
+              problem.operator ? (
+                <div
+                  className="inline-grid grid-cols-[auto_1fr] items-baseline gap-x-3 sm:gap-x-4 font-math font-bold tracking-[0.08em] text-slate-50 text-[clamp(1.65rem,5.8vw,2.75rem)] leading-[1.18]"
+                  aria-label={problem.display}
+                >
+                  <span className="col-start-2 text-right">{problem.topNumber}</span>
+                  <span className="col-start-1 text-amber-400 select-none" aria-hidden="true">
+                    {problem.operator}
+                  </span>
+                  <span className="col-start-2 text-right">{problem.bottomNumber}</span>
+                  <div className="col-span-2 mt-1.5 sm:mt-2 h-[2px] w-full rounded-full bg-slate-600/80" />
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-1 text-center">
+                  <span className="text-xs sm:text-sm font-medium tracking-wide text-slate-400">
+                    Digital root of
+                  </span>
+                  <span className="font-math font-bold tracking-[0.08em] text-slate-50 text-[clamp(1.75rem,6vw,2.75rem)] leading-tight">
+                    {problem.display.replace('Digital root of ', '')}
+                  </span>
+                </div>
+              )}
 
               {/* Tactile Answer Input Box */}
               <div

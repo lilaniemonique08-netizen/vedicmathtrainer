@@ -12,6 +12,9 @@ export interface MathProblem {
   sutra: SutraId;
   display: string;
   answer: number;
+  topNumber?: number;
+  bottomNumber?: number;
+  operator?: '−' | '×';
   isPromptText?: boolean;
 }
 
@@ -64,6 +67,9 @@ export function generateProblem(sutra: SutraId): MathProblem {
       return {
         sutra,
         display: `${base} − ${subtrahend}`,
+        topNumber: base,
+        bottomNumber: subtrahend,
+        operator: '−',
         answer: base - subtrahend,
       };
     }
@@ -77,6 +83,9 @@ export function generateProblem(sutra: SutraId): MathProblem {
       return {
         sutra,
         display: `${multiplicand} × ${multiplier}`,
+        topNumber: multiplicand,
+        bottomNumber: multiplier,
+        operator: '×',
         answer: multiplicand * multiplier,
       };
     }
@@ -91,6 +100,9 @@ export function generateProblem(sutra: SutraId): MathProblem {
       return {
         sutra,
         display: `${num1} × ${num2}`,
+        topNumber: num1,
+        bottomNumber: num2,
+        operator: '×',
         answer: num1 * num2,
       };
     }
