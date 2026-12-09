@@ -5,7 +5,10 @@ export type SutraId =
   | 'digital_root'
   | 'addition_subtraction'
   | 'proportionately'
-  | 'base_multiplication';
+  | 'base_multiplication'
+  | 'osculation_11'
+  | 'division_9'
+  | 'squaring_base';
 
 export interface SutraMeta {
   id: SutraId;
@@ -22,6 +25,7 @@ export interface MathProblem {
   topNumber?: number;
   bottomNumber?: number;
   operator?: '+' | '−' | '×' | '÷';
+  squareNumber?: number;
   isPromptText?: boolean;
 }
 
@@ -81,6 +85,30 @@ export const SUTRAS: SutraMeta[] = [
     ruleSummary:
       'Find each number’s deviation from a base (100, 1000, or 10000). Cross-add or subtract one number with the other’s deviation for the left part, then multiply the two deviations (zero-padded to the base’s zeros) for the right part. If one is above and one below, borrow 1 from the left part and take the complement.',
     example: '96 × 94 → (96−6) | (−4×−6) = 9024 · 103 × 104 → 10712',
+  },
+  {
+    id: 'osculation_11',
+    name: 'Osculation (Multiplying by 11)',
+    shortName: 'Multiply by 11',
+    ruleSummary:
+      'Keep the rightmost digit, then add each adjacent pair of digits from right to left (carrying any tens), and finish with the leftmost digit plus any final carry.',
+    example: '352 × 11 → 3 | (3+5) | (5+2) | 2 = 3872',
+  },
+  {
+    id: 'division_9',
+    name: 'Division by 9',
+    shortName: 'Division by 9',
+    ruleSummary:
+      'Bring down the leftmost digit, then add each next digit cumulatively from left to right to form the quotient digits. When the final digit sum reaches 9 (or a multiple of 9), add 1 (or the multiple) to the previous quotient digit for an exact division.',
+    example: '234 ÷ 9 → 2 | (2+3)=5 | (5+4)=9 → 25+1 = 26',
+  },
+  {
+    id: 'squaring_base',
+    name: 'Squaring Near a Base',
+    shortName: 'Squaring Near Base',
+    ruleSummary:
+      'Find the difference d from the nearest base (100, 1000, or 10000). Subtract d (if below) or add d (if above) to the number for the left part, then append d² zero-padded to the base’s number of zeros.',
+    example: '96² → (96−4) | 04² = 9216 · 1007² → 1014 | 049 = 1014049',
   },
 ];
 
@@ -376,6 +404,55 @@ export function generateProblem(sutra: SutraId): MathProblem {
         bottomNumber: num2,
         operator: '×',
         answer: num1 * num2,
+      };
+    }
+
+    case 'osculation_11': {
+      const tierRoll = Math.random();
+      const topNumber =
+        tierRoll < 0.3
+          ? randomInt(12, 99)
+          : tierRoll < 0.75
+          ? randomInt(100, 999)
+          : randomInt(1000, 9999);
+
+      return {
+        sutra,
+        display: `${topNumber} × 11`,
+        topNumber,
+        bottomNumber: 11,
+        operator: '×',
+        answer: topNumber * 11,
+      };
+    }
+
+    case 'division_9': {
+      const quotient = Math.random() < 0.45 ? randomInt(12, 99) : randomInt(100, 999);
+      const dividend = quotient * 9;
+      return {
+        sutra,
+        display: `${dividend} ÷ 9`,
+        topNumber: dividend,
+        bottomNumber: 9,
+        operator: '÷',
+        answer: quotient,
+      };
+    }
+
+    case 'squaring_base': {
+      const bases = [100, 1000, 10000] as const;
+      const base = bases[randomInt(0, bases.length - 1)];
+      const maxOffset = base === 100 ? 14 : base === 1000 ? 25 : 35;
+      const offset = randomInt(1, maxOffset);
+      const isAbove = Math.random() < 0.5;
+      const num = isAbove ? base + offset : base - offset;
+
+      return {
+        sutra,
+        display: `${num}²`,
+        squareNumber: num,
+        answer: num * num,
+        isPromptText: true,
       };
     }
   }

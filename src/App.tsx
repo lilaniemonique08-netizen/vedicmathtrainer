@@ -799,6 +799,19 @@ export default function App() {
                   <span className="col-start-2 text-right">{problem.bottomNumber}</span>
                   <div className="col-span-2 mt-1.5 sm:mt-2 h-[2px] w-full rounded-full bg-slate-600/80" />
                 </div>
+              ) : problem.squareNumber !== undefined ? (
+                <div className="flex flex-col items-center gap-1 text-center">
+                  <span className="text-xs sm:text-sm font-medium tracking-wide text-slate-400">
+                    Square
+                  </span>
+                  <div
+                    className="font-math font-bold tracking-[0.06em] text-slate-50 text-[clamp(1.85rem,6.5vw,3rem)] leading-tight"
+                    aria-label={problem.display}
+                  >
+                    <span>{problem.squareNumber}</span>
+                    <sup className="ml-0.5 text-[0.55em] text-amber-400">2</sup>
+                  </div>
+                </div>
               ) : (
                 <div className="flex flex-col items-center gap-1 text-center">
                   <span className="text-xs sm:text-sm font-medium tracking-wide text-slate-400">

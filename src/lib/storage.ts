@@ -29,6 +29,9 @@ const DEFAULT_HIGH_SCORES: Record<SutraId, number> = {
   addition_subtraction: 0,
   proportionately: 0,
   base_multiplication: 0,
+  osculation_11: 0,
+  division_9: 0,
+  squaring_base: 0,
 };
 
 export function getLocalDateString(date = new Date()): string {
@@ -60,6 +63,9 @@ export function loadHighScores(): Record<SutraId, number> {
         typeof parsed.proportionately === 'number' ? parsed.proportionately : 0,
       base_multiplication:
         typeof parsed.base_multiplication === 'number' ? parsed.base_multiplication : 0,
+      osculation_11: typeof parsed.osculation_11 === 'number' ? parsed.osculation_11 : 0,
+      division_9: typeof parsed.division_9 === 'number' ? parsed.division_9 : 0,
+      squaring_base: typeof parsed.squaring_base === 'number' ? parsed.squaring_base : 0,
     };
   } catch {
     return { ...DEFAULT_HIGH_SCORES };
@@ -104,6 +110,9 @@ export function loadPreferences(): {
       'addition_subtraction',
       'proportionately',
       'base_multiplication',
+      'osculation_11',
+      'division_9',
+      'squaring_base',
     ];
     const selectedSutra =
       parsed.selectedSutra && validSutras.includes(parsed.selectedSutra)
