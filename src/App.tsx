@@ -13,6 +13,8 @@ import {
   Star,
   Timer,
   Trophy,
+  Volume2,
+  VolumeX,
   WifiOff,
   XCircle,
 } from 'lucide-react';
@@ -23,6 +25,13 @@ import { TactileKeypad } from './components/TactileKeypad';
 import { TimeoutModal } from './components/TimeoutModal';
 import { TimerConfigModal } from './components/TimerConfigModal';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import {
+  playCorrectSound,
+  playErrorSound,
+  playMilestoneSound,
+  playSkipSound,
+  playTapSound,
+} from './lib/sound';
 import {
   loadHighScores,
   loadPreferences,
@@ -57,6 +66,7 @@ export default function App() {
   const [selectedSutra, setSelectedSutra] = useState<SutraId>(initialPrefs.selectedSutra);
   const [timeMode, setTimeMode] = useState<TimeMode>(initialPrefs.timeMode);
   const [timerDuration, setTimerDuration] = useState<number>(initialPrefs.timerDuration);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(initialPrefs.soundEnabled);
   const [highScores, setHighScores] = useState<Record<SutraId, number>>(() => loadHighScores());
   const [streak, setStreak] = useState<StreakData>(() => loadStreak());
 
@@ -81,6 +91,7 @@ export default function App() {
   const transitionTimeoutRef = useRef<number | null>(null);
   const milestoneTimeoutRef = useRef<number | null>(null);
   const sutraDropdownRef = useRef<HTMLDivElement | null>(null);
+  const solvedRef = useRef<boolean>(false);
 
   const activeSutraMeta = useMemo(() => getSutraMeta(selectedSutra), [selectedSutra]);
 
@@ -104,6 +115,7 @@ export default function App() {
   const loadFreshProblem = useCallback(
     (sutra: SutraId, durationSec: number) => {
       clearPendingTransition();
+      solvedRef.current = false;
       setProblem(generateProblem(sutra));
       setInput('');
       setFeedback({ type: 'idle', nonce: 0 });
@@ -115,10 +127,10 @@ export default function App() {
     [clearPendingTransition]
   );
 
-  // Persist preferences whenever sutra, timeMode, or timerDuration changes
+  // Persist preferences whenever sutra, timeMode, timerDuration, or soundEnabled changes
   useEffect(() => {
-    savePreferences({ selectedSutra, timeMode, timerDuration });
-  }, [selectedSutra, timeMode, timerDuration]);
+    savePreferences({ selectedSutra, timeMode, timerDuration, soundEnabled });
+  }, [selectedSutra, timeMode, timerDuration, soundEnabled]);
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -162,6 +174,7 @@ export default function App() {
       if (remainingMsRef.current <= 0) {
         setIsTimedOut(true);
         setScore((prev) => prev - 1);
+        playErrorSound(soundEnabled);
         return;
       }
 
@@ -170,23 +183,25 @@ export default function App() {
 
     frameId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frameId);
-  }, [timeMode, isTimerPaused]);
+  }, [timeMode, isTimerPaused, soundEnabled]);
 
   const handleSelectSutra = useCallback(
     (nextSutra: SutraId) => {
       setShowSutraMenu(false);
       if (nextSutra === selectedSutra) return;
+      playTapSound(soundEnabled);
       setSelectedSutra(nextSutra);
       setScore(0);
       setResponseTimes([]);
       setMilestoneScore(null);
       loadFreshProblem(nextSutra, timerDuration);
     },
-    [selectedSutra, timerDuration, loadFreshProblem]
+    [selectedSutra, timerDuration, soundEnabled, loadFreshProblem]
   );
 
   const handleSaveTimerConfig = useCallback(
     (nextMode: TimeMode, nextDuration: number) => {
+      playTapSound(soundEnabled);
       setTimeMode(nextMode);
       setTimerDuration(nextDuration);
       remainingMsRef.current = nextDuration * 1000;
@@ -194,38 +209,128 @@ export default function App() {
       setIsTimedOut(false);
       questionStartRef.current = performance.now();
     },
-    []
+    [soundEnabled]
   );
+
+  const completeCorrectAnswer = useCallback(() => {
+    if (solvedRef.current) return;
+    solvedRef.current = true;
+
+    const elapsedSec = Math.max(0.1, (performance.now() - questionStartRef.current) / 1000);
+    const nextScore = score + 1;
+
+    setScore(nextScore);
+    setResponseTimes((prev) => [...prev, elapsedSec]);
+
+    setHighScores((prev) => {
+      if (nextScore > prev[selectedSutra]) {
+        const updated = { ...prev, [selectedSutra]: nextScore };
+        saveHighScores(updated);
+        return updated;
+      }
+      return prev;
+    });
+
+    setStreak((prev) => recordPracticeToday(prev));
+
+    if (nextScore > 0 && nextScore % 10 === 0) {
+      setMilestoneScore(nextScore);
+      playMilestoneSound(soundEnabled);
+      if (milestoneTimeoutRef.current !== null) {
+        window.clearTimeout(milestoneTimeoutRef.current);
+      }
+      milestoneTimeoutRef.current = window.setTimeout(() => {
+        setMilestoneScore(null);
+      }, 2200);
+    } else {
+      playCorrectSound(soundEnabled);
+    }
+
+    setFeedback({
+      type: 'correct',
+      message: 'Correct! +1',
+      nonce: Date.now(),
+    });
+
+    clearPendingTransition();
+    transitionTimeoutRef.current = window.setTimeout(() => {
+      loadFreshProblem(selectedSutra, timerDuration);
+    }, 520);
+  }, [
+    score,
+    selectedSutra,
+    timerDuration,
+    soundEnabled,
+    clearPendingTransition,
+    loadFreshProblem,
+  ]);
 
   const handleDigit = useCallback(
     (digit: string) => {
-      if (isTimedOut || isTransitioning) return;
+      if (isTimedOut || isTransitioning || solvedRef.current) return;
+      if (input.length >= MAX_INPUT_LENGTH) return;
+
+      const nextInput =
+        input === '0' && digit === '0'
+          ? input
+          : input === '0' && digit !== '0'
+          ? digit
+          : input + digit;
+
+      setInput(nextInput);
       setFeedback((prev) => (prev.type === 'wrong' ? { type: 'idle', nonce: prev.nonce } : prev));
-      setInput((prev) => {
-        if (prev.length >= MAX_INPUT_LENGTH) return prev;
-        if (prev === '0' && digit === '0') return prev;
-        if (prev === '0' && digit !== '0') return digit;
-        return prev + digit;
-      });
+
+      if (nextInput.length > 0 && Number(nextInput) === problem.answer) {
+        completeCorrectAnswer();
+      } else {
+        playTapSound(soundEnabled);
+      }
     },
-    [isTimedOut, isTransitioning]
+    [
+      isTimedOut,
+      isTransitioning,
+      input,
+      problem.answer,
+      soundEnabled,
+      completeCorrectAnswer,
+    ]
   );
 
   const handleClear = useCallback(() => {
-    if (isTimedOut || isTransitioning) return;
+    if (isTimedOut || isTransitioning || solvedRef.current) return;
+    if (input.length > 0) {
+      playTapSound(soundEnabled);
+    }
     setInput('');
     setFeedback((prev) => (prev.type === 'wrong' ? { type: 'idle', nonce: prev.nonce } : prev));
-  }, [isTimedOut, isTransitioning]);
+  }, [isTimedOut, isTransitioning, input.length, soundEnabled]);
 
   const handleBackspace = useCallback(() => {
-    if (isTimedOut || isTransitioning) return;
-    setInput((prev) => prev.slice(0, -1));
+    if (isTimedOut || isTransitioning || solvedRef.current) return;
+    if (input.length === 0) return;
+
+    const nextInput = input.slice(0, -1);
+    setInput(nextInput);
     setFeedback((prev) => (prev.type === 'wrong' ? { type: 'idle', nonce: prev.nonce } : prev));
-  }, [isTimedOut, isTransitioning]);
+
+    if (nextInput.length > 0 && Number(nextInput) === problem.answer) {
+      completeCorrectAnswer();
+    } else {
+      playTapSound(soundEnabled);
+    }
+  }, [
+    isTimedOut,
+    isTransitioning,
+    input,
+    problem.answer,
+    soundEnabled,
+    completeCorrectAnswer,
+  ]);
 
   const handleCheckAnswer = useCallback(() => {
-    if (isTimedOut || isTransitioning) return;
+    if (isTimedOut || isTransitioning || solvedRef.current) return;
     if (input.trim().length === 0) {
+      playErrorSound(soundEnabled);
       setFeedback({
         type: 'wrong',
         message: 'Enter an answer first',
@@ -235,45 +340,10 @@ export default function App() {
     }
 
     const userAnswer = Number(input);
-    const elapsedSec = Math.max(0.1, (performance.now() - questionStartRef.current) / 1000);
-
     if (userAnswer === problem.answer) {
-      const nextScore = score + 1;
-      setScore(nextScore);
-      setResponseTimes((prev) => [...prev, elapsedSec]);
-
-      setHighScores((prev) => {
-        if (nextScore > prev[selectedSutra]) {
-          const updated = { ...prev, [selectedSutra]: nextScore };
-          saveHighScores(updated);
-          return updated;
-        }
-        return prev;
-      });
-
-      setStreak((prev) => recordPracticeToday(prev));
-
-      if (nextScore > 0 && nextScore % 10 === 0) {
-        setMilestoneScore(nextScore);
-        if (milestoneTimeoutRef.current !== null) {
-          window.clearTimeout(milestoneTimeoutRef.current);
-        }
-        milestoneTimeoutRef.current = window.setTimeout(() => {
-          setMilestoneScore(null);
-        }, 2200);
-      }
-
-      setFeedback({
-        type: 'correct',
-        message: 'Correct! +1',
-        nonce: Date.now(),
-      });
-
-      clearPendingTransition();
-      transitionTimeoutRef.current = window.setTimeout(() => {
-        loadFreshProblem(selectedSutra, timerDuration);
-      }, 520);
+      completeCorrectAnswer();
     } else {
+      playErrorSound(soundEnabled);
       setScore((prev) => prev - 1);
       setInput('');
       setFeedback({
@@ -287,15 +357,13 @@ export default function App() {
     isTransitioning,
     input,
     problem.answer,
-    score,
-    selectedSutra,
-    timerDuration,
-    clearPendingTransition,
-    loadFreshProblem,
+    soundEnabled,
+    completeCorrectAnswer,
   ]);
 
   const handleSkip = useCallback(() => {
-    if (isTimedOut || isTransitioning) return;
+    if (isTimedOut || isTransitioning || solvedRef.current) return;
+    playSkipSound(soundEnabled);
     setFeedback({
       type: 'skip',
       message: `Answer: ${problem.answer.toLocaleString()}`,
@@ -312,13 +380,15 @@ export default function App() {
     problem.answer,
     selectedSutra,
     timerDuration,
+    soundEnabled,
     clearPendingTransition,
     loadFreshProblem,
   ]);
 
   const handleNewQuestion = useCallback(() => {
+    playSkipSound(soundEnabled);
     loadFreshProblem(selectedSutra, timerDuration);
-  }, [selectedSutra, timerDuration, loadFreshProblem]);
+  }, [selectedSutra, timerDuration, soundEnabled, loadFreshProblem]);
 
   // Physical keyboard support (0-9, Enter, Backspace, Escape)
   useEffect(() => {
@@ -424,6 +494,24 @@ export default function App() {
             )}
 
             <PWAInstallButton />
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                if (next) playTapSound(true);
+              }}
+              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+              aria-pressed={soundEnabled}
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-800 bg-[#1E293B] px-2 text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 shrink-0"
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              )}
+            </button>
 
             <button
               type="button"

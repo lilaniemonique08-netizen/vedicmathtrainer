@@ -69,16 +69,23 @@ export function loadPreferences(): {
   selectedSutra: SutraId;
   timeMode: TimeMode;
   timerDuration: number;
+  soundEnabled: boolean;
 } {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.PREFERENCES);
     if (!raw) {
-      return { selectedSutra: 'nikhilam', timeMode: 'unlimited', timerDuration: 30 };
+      return {
+        selectedSutra: 'nikhilam',
+        timeMode: 'unlimited',
+        timerDuration: 30,
+        soundEnabled: true,
+      };
     }
     const parsed = JSON.parse(raw) as {
       selectedSutra?: SutraId;
       timeMode?: TimeMode;
       timerDuration?: number;
+      soundEnabled?: boolean;
     };
     const validSutras: SutraId[] = ['nikhilam', 'urdhva', 'ekadhikena', 'digital_root'];
     const selectedSutra =
@@ -92,9 +99,15 @@ export function loadPreferences(): {
       parsed.timerDuration <= 300
         ? Math.round(parsed.timerDuration)
         : 30;
-    return { selectedSutra, timeMode, timerDuration };
+    const soundEnabled = typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true;
+    return { selectedSutra, timeMode, timerDuration, soundEnabled };
   } catch {
-    return { selectedSutra: 'nikhilam', timeMode: 'unlimited', timerDuration: 30 };
+    return {
+      selectedSutra: 'nikhilam',
+      timeMode: 'unlimited',
+      timerDuration: 30,
+      soundEnabled: true,
+    };
   }
 }
 
@@ -102,6 +115,7 @@ export function savePreferences(prefs: {
   selectedSutra: SutraId;
   timeMode: TimeMode;
   timerDuration: number;
+  soundEnabled: boolean;
 }): void {
   try {
     localStorage.setItem(STORAGE_KEYS.PREFERENCES, JSON.stringify(prefs));
