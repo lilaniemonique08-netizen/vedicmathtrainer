@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <linearGradient id="accent" x1="128" y1="128" x2="384" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="92" stroke="#334155" stroke-width="4" />
+  <!-- Sacred geometry rotated square frame -->
+  <rect x="136" y="136" width="240" height="240" rx="28" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="10" transform="rotate(45 256 256)" />
+  <rect x="148" y="148" width="216" height="216" rx="24" stroke="#F59E0B" stroke-opacity="0.35" stroke-width="8" />
+  <!-- Crisp Crosswise '×' and Vedic 'V' synthesis -->
+  <path d="M176 184L256 328L336 184" stroke="url(#accent)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M192 316L320 188" stroke="#F8FAFC" stroke-width="18" stroke-linecap="round" stroke-opacity="0.9" />
+  <circle cx="256" cy="144" r="12" fill="#38BDF8" />
+</svg>

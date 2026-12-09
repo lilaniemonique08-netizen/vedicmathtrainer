@@ -1,0 +1,6 @@
+{
+  "name": "Vedic Math Trainer",
+  "description": "Mobile-first offline PWA for practicing Vedic Math sutras with tactile keypad input, timed sprints, and streak tracking by Engr. Caed Mark.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
