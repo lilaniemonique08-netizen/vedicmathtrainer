@@ -1,6 +1,7 @@
 import type { SutraId } from './vedicMath';
 
 export type TimeMode = 'unlimited' | 'timed';
+export type KeypadLayout = 'calculator' | 'phone';
 
 export interface StreakData {
   count: number;
@@ -85,6 +86,7 @@ export function loadPreferences(): {
   timeMode: TimeMode;
   timerDuration: number;
   soundEnabled: boolean;
+  keypadLayout: KeypadLayout;
 } {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.PREFERENCES);
@@ -94,6 +96,7 @@ export function loadPreferences(): {
         timeMode: 'unlimited',
         timerDuration: 30,
         soundEnabled: true,
+        keypadLayout: 'calculator',
       };
     }
     const parsed = JSON.parse(raw) as {
@@ -101,6 +104,7 @@ export function loadPreferences(): {
       timeMode?: TimeMode;
       timerDuration?: number;
       soundEnabled?: boolean;
+      keypadLayout?: KeypadLayout;
     };
     const validSutras: SutraId[] = [
       'nikhilam',
@@ -126,13 +130,16 @@ export function loadPreferences(): {
         ? Math.round(parsed.timerDuration)
         : 30;
     const soundEnabled = typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true;
-    return { selectedSutra, timeMode, timerDuration, soundEnabled };
+    const keypadLayout: KeypadLayout =
+      parsed.keypadLayout === 'phone' ? 'phone' : 'calculator';
+    return { selectedSutra, timeMode, timerDuration, soundEnabled, keypadLayout };
   } catch {
     return {
       selectedSutra: 'nikhilam',
       timeMode: 'unlimited',
       timerDuration: 30,
       soundEnabled: true,
+      keypadLayout: 'calculator',
     };
   }
 }
@@ -142,6 +149,7 @@ export function savePreferences(prefs: {
   timeMode: TimeMode;
   timerDuration: number;
   soundEnabled: boolean;
+  keypadLayout: KeypadLayout;
 }): void {
   try {
     localStorage.setItem(STORAGE_KEYS.PREFERENCES, JSON.stringify(prefs));

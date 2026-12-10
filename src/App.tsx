@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Eye,
   Flame,
+  Grid3x3,
   Infinity as InfinityIcon,
   RefreshCw,
   SkipForward,
@@ -19,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KeypadLayoutModal } from './components/KeypadLayoutModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SutraGuideModal } from './components/SutraGuideModal';
 import { TactileKeypad } from './components/TactileKeypad';
@@ -39,6 +41,7 @@ import {
   recordPracticeToday,
   saveHighScores,
   savePreferences,
+  type KeypadLayout,
   type StreakData,
   type TimeMode,
 } from './lib/storage';
@@ -67,6 +70,7 @@ export default function App() {
   const [timeMode, setTimeMode] = useState<TimeMode>(initialPrefs.timeMode);
   const [timerDuration, setTimerDuration] = useState<number>(initialPrefs.timerDuration);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(initialPrefs.soundEnabled);
+  const [keypadLayout, setKeypadLayout] = useState<KeypadLayout>(initialPrefs.keypadLayout);
   const [highScores, setHighScores] = useState<Record<SutraId, number>>(() => loadHighScores());
   const [streak, setStreak] = useState<StreakData>(() => loadStreak());
 
@@ -85,6 +89,7 @@ export default function App() {
   const [showSutraMenu, setShowSutraMenu] = useState<boolean>(false);
   const [showTimerModal, setShowTimerModal] = useState<boolean>(false);
   const [showGuideModal, setShowGuideModal] = useState<boolean>(false);
+  const [showKeypadModal, setShowKeypadModal] = useState<boolean>(false);
 
   const questionStartRef = useRef<number>(performance.now());
   const remainingMsRef = useRef<number>(initialPrefs.timerDuration * 1000);
@@ -103,7 +108,12 @@ export default function App() {
 
   const isTransitioning = feedback.type === 'correct' || feedback.type === 'skip';
   const isTimerPaused =
-    isTimedOut || isTransitioning || showTimerModal || showGuideModal || showSutraMenu;
+    isTimedOut ||
+    isTransitioning ||
+    showTimerModal ||
+    showGuideModal ||
+    showKeypadModal ||
+    showSutraMenu;
 
   const clearPendingTransition = useCallback(() => {
     if (transitionTimeoutRef.current !== null) {
@@ -127,10 +137,10 @@ export default function App() {
     [clearPendingTransition]
   );
 
-  // Persist preferences whenever sutra, timeMode, timerDuration, or soundEnabled changes
+  // Persist preferences whenever sutra, timeMode, timerDuration, soundEnabled, or keypadLayout changes
   useEffect(() => {
-    savePreferences({ selectedSutra, timeMode, timerDuration, soundEnabled });
-  }, [selectedSutra, timeMode, timerDuration, soundEnabled]);
+    savePreferences({ selectedSutra, timeMode, timerDuration, soundEnabled, keypadLayout });
+  }, [selectedSutra, timeMode, timerDuration, soundEnabled, keypadLayout]);
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -393,10 +403,11 @@ export default function App() {
   // Physical keyboard support (0-9, Enter, Backspace, Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (showTimerModal || showGuideModal) {
+      if (showTimerModal || showGuideModal || showKeypadModal) {
         if (e.key === 'Escape') {
           setShowTimerModal(false);
           setShowGuideModal(false);
+          setShowKeypadModal(false);
         }
         return;
       }
@@ -438,6 +449,7 @@ export default function App() {
   }, [
     showTimerModal,
     showGuideModal,
+    showKeypadModal,
     showSutraMenu,
     isTimedOut,
     selectedSutra,
@@ -511,6 +523,16 @@ export default function App() {
               ) : (
                 <VolumeX className="h-4 w-4 text-slate-500" aria-hidden="true" />
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowKeypadModal(true)}
+              aria-label="Choose keypad layout"
+              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
+            >
+              <Grid3x3 className="h-4 w-4 text-sky-400" aria-hidden="true" />
+              <span className="hidden sm:inline">Keypad</span>
             </button>
 
             <button
@@ -899,6 +921,7 @@ export default function App() {
           {/* Tactile 3x4 Number Keypad in Bottom Thumb Zone */}
           <div className="shrink-0">
             <TactileKeypad
+              layout={keypadLayout}
               onDigit={handleDigit}
               onClear={handleClear}
               onBackspace={handleBackspace}
@@ -918,6 +941,16 @@ export default function App() {
           onSave={handleSaveTimerConfig}
         />
       )}
+
+      <KeypadLayoutModal
+        isOpen={showKeypadModal}
+        currentLayout={keypadLayout}
+        onSelect={(nextLayout) => {
+          playTapSound(soundEnabled);
+          setKeypadLayout(nextLayout);
+        }}
+        onClose={() => setShowKeypadModal(false)}
+      />
 
       <SutraGuideModal
         isOpen={showGuideModal}
