@@ -8,6 +8,7 @@ import {
   Eye,
   Flame,
   Grid3x3,
+  Heart,
   Infinity as InfinityIcon,
   RefreshCw,
   SkipForward,
@@ -22,6 +23,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeypadLayoutModal } from './components/KeypadLayoutModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { SupportModal } from './components/SupportModal';
 import { SutraGuideModal } from './components/SutraGuideModal';
 import { TactileKeypad } from './components/TactileKeypad';
 import { TimeoutModal } from './components/TimeoutModal';
@@ -90,6 +92,7 @@ export default function App() {
   const [showTimerModal, setShowTimerModal] = useState<boolean>(false);
   const [showGuideModal, setShowGuideModal] = useState<boolean>(false);
   const [showKeypadModal, setShowKeypadModal] = useState<boolean>(false);
+  const [showSupportModal, setShowSupportModal] = useState<boolean>(false);
 
   const questionStartRef = useRef<number>(performance.now());
   const remainingMsRef = useRef<number>(initialPrefs.timerDuration * 1000);
@@ -113,6 +116,7 @@ export default function App() {
     showTimerModal ||
     showGuideModal ||
     showKeypadModal ||
+    showSupportModal ||
     showSutraMenu;
 
   const clearPendingTransition = useCallback(() => {
@@ -403,11 +407,12 @@ export default function App() {
   // Physical keyboard support (0-9, Enter, Backspace, Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (showTimerModal || showGuideModal || showKeypadModal) {
+      if (showTimerModal || showGuideModal || showKeypadModal || showSupportModal) {
         if (e.key === 'Escape') {
           setShowTimerModal(false);
           setShowGuideModal(false);
           setShowKeypadModal(false);
+          setShowSupportModal(false);
         }
         return;
       }
@@ -450,6 +455,7 @@ export default function App() {
     showTimerModal,
     showGuideModal,
     showKeypadModal,
+    showSupportModal,
     showSutraMenu,
     isTimedOut,
     selectedSutra,
@@ -486,7 +492,7 @@ export default function App() {
       <header className="shrink-0 border-b border-slate-800/80 bg-[#0F172A]/95 px-3 sm:px-6">
         <div className="mx-auto flex h-12 sm:h-14 max-w-6xl items-center justify-between gap-3">
           <div className="flex items-baseline gap-2.5 min-w-0">
-            <h1 className="truncate text-base sm:text-lg font-bold tracking-tight text-slate-100">
+            <h1 className="truncate text-[15px] sm:text-lg font-bold tracking-tight text-slate-100">
               Vedic Math Trainer
             </h1>
             <span className="hidden sm:inline text-xs text-slate-400 whitespace-nowrap shrink-0">
@@ -494,7 +500,7 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {!isOnline && (
               <span
                 className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 whitespace-nowrap"
@@ -516,7 +522,7 @@ export default function App() {
               }}
               aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
               aria-pressed={soundEnabled}
-              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-800 bg-[#1E293B] px-2 text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 shrink-0"
+              className="inline-flex min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-lg border border-slate-800 bg-[#1E293B] px-2 text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 shrink-0"
             >
               {soundEnabled ? (
                 <Volume2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
@@ -529,7 +535,7 @@ export default function App() {
               type="button"
               onClick={() => setShowKeypadModal(true)}
               aria-label="Choose keypad layout"
-              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
             >
               <Grid3x3 className="h-4 w-4 text-sky-400" aria-hidden="true" />
               <span className="hidden sm:inline">Keypad</span>
@@ -539,7 +545,7 @@ export default function App() {
               type="button"
               onClick={() => setShowGuideModal(true)}
               aria-label="Open Sutra guide"
-              className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
             >
               <BookOpen className="h-4 w-4 text-amber-400" aria-hidden="true" />
               <span className="hidden sm:inline">Rule</span>
@@ -547,9 +553,19 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setShowSupportModal(true)}
+              aria-label="Feedback and support developer"
+              className="inline-flex min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
+            >
+              <Heart className="h-4 w-4 text-rose-400" aria-hidden="true" />
+              <span className="hidden md:inline">Support</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowTimerModal(true)}
               aria-label="Configure timer and practice mode"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2.5 sm:px-3 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 active:scale-95 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-3 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 active:scale-95 whitespace-nowrap shrink-0"
             >
               {timeMode === 'timed' ? (
                 <>
@@ -956,6 +972,12 @@ export default function App() {
         isOpen={showGuideModal}
         sutra={activeSutraMeta}
         onClose={() => setShowGuideModal(false)}
+      />
+
+      <SupportModal
+        isOpen={showSupportModal}
+        onClose={() => setShowSupportModal(false)}
+        onCopy={() => playTapSound(soundEnabled)}
       />
 
       <TimeoutModal
