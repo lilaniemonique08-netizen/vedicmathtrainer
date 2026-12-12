@@ -8,6 +8,16 @@ export interface StreakData {
   lastDate: string | null;
 }
 
+export interface MathRushEntry {
+  id: string;
+  playerName: string;
+  correct: number;
+  wrong: number;
+  elapsedSec: number;
+  reason: 'timeout' | 'strikes';
+  createdAt: string;
+}
+
 export interface PersistedPreferences {
   selectedSutra: SutraId;
   timeMode: TimeMode;
@@ -20,6 +30,8 @@ const STORAGE_KEYS = {
   HIGH_SCORES: 'vmt_high_scores_v1',
   PREFERENCES: 'vmt_preferences_v1',
   STREAK: 'vmt_streak_v1',
+  MATH_RUSH_LEADERBOARD: 'vmt_math_rush_leaderboard_v1',
+  PLAYER_NAME: 'vmt_player_name_v1',
 } as const;
 
 const DEFAULT_HIGH_SCORES: Record<SutraId, number> = {
@@ -191,4 +203,76 @@ export function recordPracticeToday(current: StreakData): StreakData {
     // Ignore storage quota errors
   }
   return updated;
+}
+
+const MAX_LEADERBOARD_ENTRIES = 20;
+
+export function sortMathRushLeaderboard(entries: MathRushEntry[]): MathRushEntry[] {
+  return [...entries].sort((a, b) => {
+    if (b.correct !== a.correct) return b.correct - a.correct;
+    if (a.wrong !== b.wrong) return a.wrong - b.wrong;
+    if (a.elapsedSec !== b.elapsedSec) return a.elapsedSec - b.elapsedSec;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+}
+
+export function loadMathRushLeaderboard(): MathRushEntry[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.MATH_RUSH_LEADERBOARD);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const valid = parsed.filter(
+      (item): item is MathRushEntry =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as MathRushEntry).id === 'string' &&
+        typeof (item as MathRushEntry).playerName === 'string' &&
+        typeof (item as MathRushEntry).correct === 'number' &&
+        typeof (item as MathRushEntry).wrong === 'number' &&
+        typeof (item as MathRushEntry).elapsedSec === 'number'
+    );
+    return sortMathRushLeaderboard(valid).slice(0, MAX_LEADERBOARD_ENTRIES);
+  } catch {
+    return [];
+  }
+}
+
+export function saveMathRushEntry(entry: MathRushEntry): MathRushEntry[] {
+  const existing = loadMathRushLeaderboard();
+  const next = sortMathRushLeaderboard([entry, ...existing]).slice(0, MAX_LEADERBOARD_ENTRIES);
+  try {
+    localStorage.setItem(STORAGE_KEYS.MATH_RUSH_LEADERBOARD, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
+
+export function clearMathRushLeaderboard(): MathRushEntry[] {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.MATH_RUSH_LEADERBOARD);
+  } catch {
+    // Ignore storage errors
+  }
+  return [];
+}
+
+export function loadLastPlayerName(): string {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PLAYER_NAME);
+    return raw && raw.trim().length > 0 ? raw.trim().slice(0, 20) : 'Challenger';
+  } catch {
+    return 'Challenger';
+  }
+}
+
+export function saveLastPlayerName(name: string): void {
+  const clean = name.trim().slice(0, 20);
+  if (!clean) return;
+  try {
+    localStorage.setItem(STORAGE_KEYS.PLAYER_NAME, clean);
+  } catch {
+    // Ignore storage quota errors
+  }
 }

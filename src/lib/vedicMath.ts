@@ -458,6 +458,11 @@ export function generateProblem(sutra: SutraId): MathProblem {
   }
 }
 
+export function generateRandomSutraProblem(): MathProblem {
+  const randomSutra = SUTRAS[randomInt(0, SUTRAS.length - 1)].id;
+  return generateProblem(randomSutra);
+}
+
 export function getSutraMeta(id: SutraId): SutraMeta {
   return SUTRAS.find((s) => s.id === id) ?? SUTRAS[0];
 }
