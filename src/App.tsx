@@ -11,19 +11,23 @@ import {
   Grid3x3,
   Heart,
   Infinity as InfinityIcon,
+  LogIn,
   RefreshCw,
   RotateCcw,
   SkipForward,
   Star,
   Timer,
   Trophy,
+  UserCheck,
   Volume2,
   VolumeX,
   WifiOff,
   XCircle,
   Zap,
 } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccountModal } from './components/AccountModal';
 import { KeypadLayoutModal } from './components/KeypadLayoutModal';
 import { MathRushGameOverModal } from './components/MathRushGameOverModal';
 import { MathRushLeaderboardModal } from './components/MathRushLeaderboardModal';
@@ -34,6 +38,15 @@ import { TactileKeypad } from './components/TactileKeypad';
 import { TimeoutModal } from './components/TimeoutModal';
 import { TimerConfigModal } from './components/TimerConfigModal';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { auth, signInWithGoogle, signOutGoogle } from './lib/firebase';
+import {
+  loadPlayerProfileNickname,
+  sanitizeNickname,
+  savePlayerNickname,
+  submitCloudMathRushScore,
+  subscribeGlobalLeaderboard,
+  type CloudLeaderboardEntry,
+} from './lib/leaderboardService';
 import {
   playCorrectSound,
   playErrorSound,
@@ -44,6 +57,7 @@ import {
 import {
   clearMathRushLeaderboard,
   loadHighScores,
+  loadLastPlayerName,
   loadMathRushLeaderboard,
   loadPreferences,
   loadStreak,
@@ -112,6 +126,13 @@ export default function App() {
   const [timeLeft, setTimeLeft] = useState<number>(initialPrefs.timerDuration);
   const [isTimedOut, setIsTimedOut] = useState<boolean>(false);
 
+  // Auth & Cloud Leaderboard state
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [playerNickname, setPlayerNickname] = useState<string>(() => loadLastPlayerName());
+  const [cloudLeaderboard, setCloudLeaderboard] = useState<CloudLeaderboardEntry[]>([]);
+  const [cloudLeaderboardError, setCloudLeaderboardError] = useState<string | null>(null);
+
   // Math Rush state
   const [rushPhase, setRushPhase] = useState<RushPhase>('ready');
   const [rushTimeLeftMs, setRushTimeLeftMs] = useState<number>(MATH_RUSH_DURATION_MS);
@@ -123,6 +144,7 @@ export default function App() {
     loadMathRushLeaderboard()
   );
   const [showLeaderboardModal, setShowLeaderboardModal] = useState<boolean>(false);
+  const [showAccountModal, setShowAccountModal] = useState<boolean>(false);
   const [highlightLeaderboardId, setHighlightLeaderboardId] = useState<string | null>(null);
 
   const [showSutraMenu, setShowSutraMenu] = useState<boolean>(false);
@@ -161,7 +183,8 @@ export default function App() {
     showGuideModal ||
     showKeypadModal ||
     showSupportModal ||
-    showLeaderboardModal;
+    showLeaderboardModal ||
+    showAccountModal;
 
   const isTimerPaused =
     appMode !== 'practice' ||
@@ -265,6 +288,66 @@ export default function App() {
     setMilestoneScore(null);
     loadFreshProblem(selectedSutra, timerDuration);
   }, [clearPendingTransition, soundEnabled, loadFreshProblem, selectedSutra, timerDuration]);
+
+  // Subscribe to Firebase Auth state
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        setCloudLeaderboard([]);
+        setCloudLeaderboardError(null);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Load user's saved leaderboard nickname from Firestore when signed in
+  const authUid = user?.uid ?? null;
+  const authDisplayName = user?.displayName ?? '';
+  useEffect(() => {
+    if (!authReady || !authUid || !isOnline) return;
+    let cancelled = false;
+    loadPlayerProfileNickname(authUid)
+      .then((savedNickname) => {
+        if (cancelled) return;
+        const localName = loadLastPlayerName();
+        const resolved = savedNickname
+          ? savedNickname
+          : localName && localName !== 'Challenger'
+          ? sanitizeNickname(localName)
+          : sanitizeNickname(authDisplayName || 'Challenger');
+        setPlayerNickname(resolved);
+        saveLastPlayerName(resolved);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        if (authDisplayName) {
+          setPlayerNickname((prev) =>
+            prev === 'Challenger' ? sanitizeNickname(authDisplayName) : prev
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authUid, authDisplayName, isOnline]);
+
+  // Subscribe to live global leaderboard only when auth is ready, user is signed in, and online
+  useEffect(() => {
+    if (!authReady || !authUid || !isOnline) return;
+    setCloudLeaderboardError(null);
+    const unsubscribe = subscribeGlobalLeaderboard(
+      (entries) => {
+        setCloudLeaderboard(entries);
+        setCloudLeaderboardError(null);
+      },
+      (message) => {
+        setCloudLeaderboardError(message);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, authUid, isOnline]);
 
   // Persist preferences whenever sutra, timeMode, timerDuration, soundEnabled, or keypadLayout changes
   useEffect(() => {
@@ -632,10 +715,11 @@ export default function App() {
     loadFreshProblem(selectedSutra, timerDuration);
   }, [appMode, selectedSutra, timerDuration, soundEnabled, loadFreshProblem]);
 
-  const persistRushResult = useCallback(
+  const persistLocalRushResult = useCallback(
     (playerName: string): string => {
-      const cleanName = playerName.trim().slice(0, 20) || 'Challenger';
+      const cleanName = sanitizeNickname(playerName);
       saveLastPlayerName(cleanName);
+      setPlayerNickname(cleanName);
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const entry: MathRushEntry = {
         id,
@@ -654,24 +738,107 @@ export default function App() {
     [rushCorrect, rushWrong, rushElapsedSec, rushEndReason]
   );
 
-  const handleSaveAndViewLeaderboard = useCallback(
-    (playerName: string) => {
+  const handleGoogleSignIn = useCallback(async () => {
+    playTapSound(soundEnabled);
+    const signedInUser = await signInWithGoogle();
+    const existingNickname = await loadPlayerProfileNickname(signedInUser.uid).catch(() => null);
+    const resolved = existingNickname
+      ? existingNickname
+      : sanitizeNickname(signedInUser.displayName || loadLastPlayerName());
+    setPlayerNickname(resolved);
+    saveLastPlayerName(resolved);
+  }, [soundEnabled]);
+
+  const handleGoogleSignOut = useCallback(async () => {
+    playTapSound(soundEnabled);
+    await signOutGoogle();
+  }, [soundEnabled]);
+
+  const handleSaveNickname = useCallback(
+    async (nextNickname: string) => {
+      if (!user) return;
       playTapSound(soundEnabled);
-      persistRushResult(playerName);
+      const saved = await savePlayerNickname(user.uid, nextNickname);
+      setPlayerNickname(saved);
+    },
+    [user, soundEnabled]
+  );
+
+  const handleSaveCloudAndViewLeaderboard = useCallback(
+    async (nickname: string) => {
+      if (!user) return;
+      playTapSound(soundEnabled);
+      const cleanName = sanitizeNickname(nickname, user.displayName || 'Challenger');
+      const entryId = await submitCloudMathRushScore({
+        uid: user.uid,
+        playerName: cleanName,
+        correct: rushCorrect,
+        wrong: rushWrong,
+        elapsedSec: rushElapsedSec,
+        reason: rushEndReason,
+      });
+      setPlayerNickname(cleanName);
+      setHighlightLeaderboardId(entryId);
       setRushPhase('ready');
       setShowLeaderboardModal(true);
     },
-    [soundEnabled, persistRushResult]
+    [user, soundEnabled, rushCorrect, rushWrong, rushElapsedSec, rushEndReason]
+  );
+
+  const handleSignInAndSave = useCallback(
+    async (nickname: string) => {
+      playTapSound(soundEnabled);
+      const signedInUser = await signInWithGoogle();
+      const isDefaultPlaceholder = nickname.trim() === '' || nickname.trim() === 'Challenger';
+      const chosenName =
+        isDefaultPlaceholder && signedInUser.displayName
+          ? sanitizeNickname(signedInUser.displayName)
+          : sanitizeNickname(nickname, signedInUser.displayName || 'Challenger');
+
+      const entryId = await submitCloudMathRushScore({
+        uid: signedInUser.uid,
+        playerName: chosenName,
+        correct: rushCorrect,
+        wrong: rushWrong,
+        elapsedSec: rushElapsedSec,
+        reason: rushEndReason,
+      });
+      setPlayerNickname(chosenName);
+      setHighlightLeaderboardId(entryId);
+      setRushPhase('ready');
+      setShowLeaderboardModal(true);
+    },
+    [soundEnabled, rushCorrect, rushWrong, rushElapsedSec, rushEndReason]
+  );
+
+  const handleSaveLocalOnly = useCallback(
+    (nickname: string) => {
+      playTapSound(soundEnabled);
+      persistLocalRushResult(nickname);
+      setRushPhase('ready');
+      setShowLeaderboardModal(true);
+    },
+    [soundEnabled, persistLocalRushResult]
   );
 
   const handlePlayAgainFromGameOver = useCallback(
-    (playerName: string | null) => {
-      if (playerName !== null) {
-        persistRushResult(playerName);
+    async (nickname: string | null) => {
+      if (nickname !== null && user && isOnline) {
+        const cleanName = sanitizeNickname(nickname, user.displayName || 'Challenger');
+        const entryId = await submitCloudMathRushScore({
+          uid: user.uid,
+          playerName: cleanName,
+          correct: rushCorrect,
+          wrong: rushWrong,
+          elapsedSec: rushElapsedSec,
+          reason: rushEndReason,
+        });
+        setPlayerNickname(cleanName);
+        setHighlightLeaderboardId(entryId);
       }
       startMathRush();
     },
-    [persistRushResult, startMathRush]
+    [user, isOnline, rushCorrect, rushWrong, rushElapsedSec, rushEndReason, startMathRush]
   );
 
   const handleClearLeaderboard = useCallback(() => {
@@ -689,7 +856,8 @@ export default function App() {
         showGuideModal ||
         showKeypadModal ||
         showSupportModal ||
-        showLeaderboardModal
+        showLeaderboardModal ||
+        showAccountModal
       ) {
         if (e.key === 'Escape') {
           setShowTimerModal(false);
@@ -697,6 +865,7 @@ export default function App() {
           setShowKeypadModal(false);
           setShowSupportModal(false);
           setShowLeaderboardModal(false);
+          setShowAccountModal(false);
         }
         return;
       }
@@ -758,6 +927,7 @@ export default function App() {
     showKeypadModal,
     showSupportModal,
     showLeaderboardModal,
+    showAccountModal,
     showSutraMenu,
     appMode,
     rushPhase,
@@ -795,15 +965,16 @@ export default function App() {
     }
   })();
 
-  const bestRushEntry = leaderboardEntries[0] ?? null;
+  const activeLeaderboardPreview = user && isOnline ? cloudLeaderboard : leaderboardEntries;
+  const bestRushEntry = activeLeaderboardPreview[0] ?? null;
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0F172A] text-slate-100">
       {/* Compact Top App Bar */}
       <header className="shrink-0 border-b border-slate-800/80 bg-[#0F172A]/95 px-3 sm:px-6">
-        <div className="mx-auto flex h-12 sm:h-14 max-w-6xl items-center justify-between gap-3">
+        <div className="mx-auto flex h-12 sm:h-14 max-w-6xl items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-baseline gap-2.5 min-w-0">
-            <h1 className="truncate text-[15px] sm:text-lg font-bold tracking-tight text-slate-100">
+            <h1 className="truncate text-[14px] sm:text-lg font-bold tracking-tight text-slate-100">
               Vedic Math Trainer
             </h1>
             <span className="hidden sm:inline text-xs text-slate-400 whitespace-nowrap shrink-0">
@@ -811,7 +982,7 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {!isOnline && (
               <span
                 className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 whitespace-nowrap"
@@ -826,6 +997,29 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setShowAccountModal(true)}
+              aria-label={user ? `Account profile (${playerNickname})` : 'Sign in with Google'}
+              className={`inline-flex h-9 sm:h-10 items-center justify-center gap-1.5 rounded-lg border px-2 sm:px-2.5 text-xs font-medium transition active:scale-95 whitespace-nowrap shrink-0 ${
+                user
+                  ? 'border-emerald-500/40 bg-[#1E293B] text-emerald-300 hover:border-emerald-500/70'
+                  : 'border-slate-800 bg-[#1E293B] text-slate-200 hover:border-slate-700'
+              }`}
+            >
+              {user ? (
+                <>
+                  <UserCheck className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                  <span className="hidden sm:inline max-w-[96px] truncate">{playerNickname}</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                  <span className="hidden sm:inline">Sign In</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 const next = !soundEnabled;
                 setSoundEnabled(next);
@@ -833,7 +1027,7 @@ export default function App() {
               }}
               aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
               aria-pressed={soundEnabled}
-              className="inline-flex min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-lg border border-slate-800 bg-[#1E293B] px-2 text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 shrink-0"
+              className="inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg border border-slate-800 bg-[#1E293B] px-2 text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 shrink-0"
             >
               {soundEnabled ? (
                 <Volume2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
@@ -846,7 +1040,7 @@ export default function App() {
               type="button"
               onClick={() => setShowKeypadModal(true)}
               aria-label="Choose keypad layout"
-              className="inline-flex min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
+              className="inline-flex h-9 w-9 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
             >
               <Grid3x3 className="h-4 w-4 text-sky-400" aria-hidden="true" />
               <span className="hidden sm:inline">Keypad</span>
@@ -856,7 +1050,7 @@ export default function App() {
               type="button"
               onClick={() => setShowGuideModal(true)}
               aria-label="Open Sutra guide"
-              className="inline-flex min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
+              className="inline-flex h-9 w-9 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
             >
               <BookOpen className="h-4 w-4 text-amber-400" aria-hidden="true" />
               <span className="hidden sm:inline">Rule</span>
@@ -866,7 +1060,7 @@ export default function App() {
               type="button"
               onClick={() => setShowSupportModal(true)}
               aria-label="Feedback and support developer"
-              className="inline-flex min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
+              className="inline-flex h-9 w-9 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-2.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-slate-100 active:scale-95 whitespace-nowrap shrink-0"
             >
               <Heart className="h-4 w-4 text-rose-400" aria-hidden="true" />
               <span className="hidden md:inline">Support</span>
@@ -877,7 +1071,7 @@ export default function App() {
               disabled={appMode === 'math_rush'}
               onClick={() => setShowTimerModal(true)}
               aria-label="Configure timer and practice mode"
-              className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-3 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 active:scale-95 disabled:opacity-55 whitespace-nowrap shrink-0"
+              className="inline-flex h-9 sm:h-10 items-center gap-1.5 rounded-lg border border-slate-800 bg-[#1E293B] px-2 sm:px-3 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800 active:scale-95 disabled:opacity-55 whitespace-nowrap shrink-0"
             >
               {appMode === 'math_rush' ? (
                 <>
@@ -892,7 +1086,7 @@ export default function App() {
               ) : (
                 <>
                   <InfinityIcon className="h-4 w-4 text-sky-400" aria-hidden="true" />
-                  <span className="hidden xs:inline sm:inline">Unlimited</span>
+                  <span className="hidden sm:inline">Unlimited</span>
                 </>
               )}
             </button>
@@ -1147,7 +1341,7 @@ export default function App() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
                       <Trophy className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                      <span>Top Leaderboard</span>
+                      <span>{user && isOnline ? 'Global Leaderboard' : 'Top Leaderboard'}</span>
                     </div>
                     <button
                       type="button"
@@ -1158,13 +1352,15 @@ export default function App() {
                     </button>
                   </div>
 
-                  {leaderboardEntries.length === 0 ? (
+                  {activeLeaderboardPreview.length === 0 ? (
                     <p className="my-auto text-center text-xs text-slate-400">
-                      Complete a run to set the first score on the leaderboard.
+                      {user
+                        ? 'Complete a run to set the first score on the global leaderboard.'
+                        : 'Sign in with Google to view & join the global leaderboard.'}
                     </p>
                   ) : (
                     <div className="mt-2.5 divide-y divide-slate-800 overflow-hidden rounded-lg border border-slate-800 bg-[#0F172A]/70">
-                      {leaderboardEntries.slice(0, 5).map((entry, idx) => (
+                      {activeLeaderboardPreview.slice(0, 5).map((entry, idx) => (
                         <div
                           key={entry.id}
                           className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
@@ -1577,18 +1773,41 @@ export default function App() {
         wrong={rushWrong}
         elapsedSec={rushElapsedSec}
         reason={rushEndReason}
-        onSaveAndViewLeaderboard={handleSaveAndViewLeaderboard}
+        user={user}
+        initialNickname={playerNickname}
+        isOnline={isOnline}
+        onSaveCloudAndViewLeaderboard={handleSaveCloudAndViewLeaderboard}
+        onSignInAndSave={handleSignInAndSave}
+        onSaveLocalOnly={handleSaveLocalOnly}
         onPlayAgain={handlePlayAgainFromGameOver}
         onExitToPractice={switchToPractice}
       />
 
       <MathRushLeaderboardModal
         isOpen={showLeaderboardModal}
-        entries={leaderboardEntries}
+        user={user}
+        nickname={playerNickname}
+        isOnline={isOnline}
+        cloudEntries={cloudLeaderboard}
+        cloudError={cloudLeaderboardError}
+        localEntries={leaderboardEntries}
         highlightId={highlightLeaderboardId}
         onClose={() => setShowLeaderboardModal(false)}
         onStartRush={startMathRush}
-        onClear={handleClearLeaderboard}
+        onClearLocal={handleClearLeaderboard}
+        onSignIn={handleGoogleSignIn}
+        onSaveNickname={handleSaveNickname}
+      />
+
+      <AccountModal
+        isOpen={showAccountModal}
+        user={user}
+        nickname={playerNickname}
+        isOnline={isOnline}
+        onClose={() => setShowAccountModal(false)}
+        onSignIn={handleGoogleSignIn}
+        onSignOut={handleGoogleSignOut}
+        onSaveNickname={handleSaveNickname}
       />
     </div>
   );

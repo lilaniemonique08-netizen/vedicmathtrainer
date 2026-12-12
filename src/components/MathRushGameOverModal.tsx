@@ -1,6 +1,16 @@
-import { Award, CheckCircle2, Clock, RotateCcw, Trophy, XCircle } from 'lucide-react';
-import React, { useState } from 'react';
-import { loadLastPlayerName } from '../lib/storage';
+import type { User } from 'firebase/auth';
+import {
+  Award,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  LogIn,
+  RotateCcw,
+  Trophy,
+  XCircle,
+} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { sanitizeNickname } from '../lib/leaderboardService';
 
 interface MathRushGameOverModalProps {
   isOpen: boolean;
@@ -8,8 +18,13 @@ interface MathRushGameOverModalProps {
   wrong: number;
   elapsedSec: number;
   reason: 'timeout' | 'strikes';
-  onSaveAndViewLeaderboard: (playerName: string) => void;
-  onPlayAgain: (playerName: string | null) => void;
+  user: User | null;
+  initialNickname: string;
+  isOnline: boolean;
+  onSaveCloudAndViewLeaderboard: (nickname: string) => Promise<void>;
+  onSignInAndSave: (nickname: string) => Promise<void>;
+  onSaveLocalOnly: (nickname: string) => void;
+  onPlayAgain: (nickname: string | null) => Promise<void>;
   onExitToPractice: () => void;
 }
 
@@ -26,15 +41,65 @@ export const MathRushGameOverModal: React.FC<MathRushGameOverModalProps> = ({
   wrong,
   elapsedSec,
   reason,
-  onSaveAndViewLeaderboard,
+  user,
+  initialNickname,
+  isOnline,
+  onSaveCloudAndViewLeaderboard,
+  onSignInAndSave,
+  onSaveLocalOnly,
   onPlayAgain,
   onExitToPractice,
 }) => {
-  const [playerName, setPlayerName] = useState<string>(() => loadLastPlayerName());
+  const [nickname, setNickname] = useState<string>(initialNickname);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setNickname(initialNickname);
+      setIsSaving(false);
+      setErrorText(null);
+    }
+  }, [isOpen, initialNickname]);
 
   if (!isOpen) return null;
 
-  const trimmedName = playerName.trim() || 'Challenger';
+  const trimmedName = sanitizeNickname(nickname, user?.displayName || 'Challenger');
+
+  const handlePrimaryAction = async () => {
+    setErrorText(null);
+    if (!isOnline) {
+      onSaveLocalOnly(trimmedName);
+      return;
+    }
+    setIsSaving(true);
+    try {
+      if (user) {
+        await onSaveCloudAndViewLeaderboard(trimmedName);
+      } else {
+        await onSignInAndSave(trimmedName);
+      }
+    } catch (err) {
+      setErrorText(
+        err instanceof Error
+          ? err.message
+          : 'Could not save to cloud leaderboard. You can still save locally.'
+      );
+      setIsSaving(false);
+    }
+  };
+
+  const handleRetryAction = async () => {
+    setErrorText(null);
+    setIsSaving(true);
+    try {
+      await onPlayAgain(user && isOnline ? trimmedName : null);
+    } catch {
+      await onPlayAgain(null);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <div
@@ -97,46 +162,99 @@ export const MathRushGameOverModal: React.FC<MathRushGameOverModalProps> = ({
           </div>
         </div>
 
-        {/* Player Name Input */}
+        {/* Player Nickname Input */}
         <div className="mt-4">
-          <label htmlFor="rush-player-name" className="block text-xs font-medium text-slate-300">
-            Leaderboard Name
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="rush-player-name" className="text-xs font-medium text-slate-300">
+              Leaderboard Name / Nickname
+            </label>
+            {user && (
+              <span className="truncate text-[11px] text-emerald-400">
+                Google connected
+              </span>
+            )}
+          </div>
           <input
             id="rush-player-name"
             type="text"
             maxLength={20}
-            value={playerName}
-            onChange={(e) => setPlayerName(e.target.value)}
-            placeholder="Enter your name"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            placeholder="Enter name or nickname"
             className="mt-1.5 h-11 w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3.5 text-sm font-medium text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
           />
         </div>
 
+        {errorText && <p className="mt-2 text-xs font-medium text-rose-400">{errorText}</p>}
+
         <div className="mt-4 flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => onSaveAndViewLeaderboard(trimmedName)}
-            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 active:scale-[0.98]"
-          >
-            <Trophy className="h-4 w-4" aria-hidden="true" />
-            <span>Save to Leaderboard</span>
-          </button>
+          {user && isOnline ? (
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={handlePrimaryAction}
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 active:scale-[0.98] disabled:opacity-60"
+            >
+              {isSaving ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Trophy className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>Save to Global Leaderboard</span>
+            </button>
+          ) : isOnline ? (
+            <>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handlePrimaryAction}
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 active:scale-[0.98] disabled:opacity-60"
+              >
+                {isSaving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>Sign in with Google &amp; Save</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => onSaveLocalOnly(trimmedName)}
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-slate-700/80 bg-[#0F172A]/75 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800 disabled:opacity-60"
+              >
+                Save on This Device Only
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => onSaveLocalOnly(trimmedName)}
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 active:scale-[0.98]"
+            >
+              <Trophy className="h-4 w-4" aria-hidden="true" />
+              <span>Save Locally (Offline)</span>
+            </button>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => onPlayAgain(trimmedName)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800 active:scale-[0.98]"
+              disabled={isSaving}
+              onClick={handleRetryAction}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60"
             >
               <RotateCcw className="h-4 w-4 text-sky-400" aria-hidden="true" />
-              <span>Save &amp; Retry</span>
+              <span>{user && isOnline ? 'Save & Retry' : 'Play Again'}</span>
             </button>
 
             <button
               type="button"
+              disabled={isSaving}
               onClick={onExitToPractice}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2 text-sm font-medium text-slate-400 transition hover:bg-slate-800 hover:text-slate-200 active:scale-[0.98]"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2 text-sm font-medium text-slate-400 transition hover:bg-slate-800 hover:text-slate-200 active:scale-[0.98] disabled:opacity-60"
             >
               Back to Practice
             </button>

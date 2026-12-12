@@ -1,0 +1,97 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Publicly non-sensitive player nickname configuration keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Customizable player display name or nickname shown on the Math Rush leaderboard.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the nickname was last saved."
+        }
+      },
+      "required": ["uid", "nickname", "updatedAt"]
+    },
+    "MathRushScore": {
+      "title": "MathRushScore",
+      "description": "A recorded 3-minute Math Rush challenge run submitted by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player who earned this score.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Player nickname displayed on the leaderboard.",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "correct": {
+          "type": "integer",
+          "description": "Total number of correct answers within the 3-minute Math Rush."
+        },
+        "wrong": {
+          "type": "integer",
+          "description": "Number of wrong answers (0 to 3)."
+        },
+        "elapsedSec": {
+          "type": "integer",
+          "description": "Duration of the run in seconds (1 to 180)."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["timeout", "strikes"],
+          "description": "How the run ended: 3-minute timer expiration or 3 wrong answers."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the score was recorded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was last updated (e.g., nickname change)."
+        }
+      },
+      "required": [
+        "uid",
+        "playerName",
+        "correct",
+        "wrong",
+        "elapsedSec",
+        "reason",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/playerProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Stores each authenticated player's custom leaderboard nickname."
+    },
+    "/mathRushLeaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/MathRushScore" },
+      "description": "Shared Math Rush leaderboard entries submitted by authenticated players."
+    }
+  }
+}
