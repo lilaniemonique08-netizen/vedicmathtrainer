@@ -55,7 +55,6 @@ import {
   playTapSound,
 } from './lib/sound';
 import {
-  clearMathRushLeaderboard,
   loadHighScores,
   loadLastPlayerName,
   loadMathRushLeaderboard,
@@ -840,13 +839,6 @@ export default function App() {
     },
     [user, isOnline, rushCorrect, rushWrong, rushElapsedSec, rushEndReason, startMathRush]
   );
-
-  const handleClearLeaderboard = useCallback(() => {
-    playTapSound(soundEnabled);
-    const cleared = clearMathRushLeaderboard();
-    setLeaderboardEntries(cleared);
-    setHighlightLeaderboardId(null);
-  }, [soundEnabled]);
 
   // Physical keyboard support (0-9, Enter, Backspace, Escape)
   useEffect(() => {
@@ -1794,7 +1786,6 @@ export default function App() {
         highlightId={highlightLeaderboardId}
         onClose={() => setShowLeaderboardModal(false)}
         onStartRush={startMathRush}
-        onClearLocal={handleClearLeaderboard}
         onSignIn={handleGoogleSignIn}
         onSaveNickname={handleSaveNickname}
       />

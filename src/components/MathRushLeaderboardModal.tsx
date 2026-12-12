@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { Check, Edit3, Loader2, LogIn, Trash2, Trophy, X, Zap } from 'lucide-react';
+import { Check, Edit3, Loader2, LogIn, Trophy, X, Zap } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { sanitizeNickname, type CloudLeaderboardEntry } from '../lib/leaderboardService';
 import type { MathRushEntry } from '../lib/storage';
@@ -15,7 +15,6 @@ interface MathRushLeaderboardModalProps {
   highlightId?: string | null;
   onClose: () => void;
   onStartRush: () => void;
-  onClearLocal: () => void;
   onSignIn: () => Promise<void>;
   onSaveNickname: (nickname: string) => Promise<void>;
 }
@@ -48,11 +47,9 @@ export const MathRushLeaderboardModal: React.FC<MathRushLeaderboardModalProps> =
   highlightId = null,
   onClose,
   onStartRush,
-  onClearLocal,
   onSignIn,
   onSaveNickname,
 }) => {
-  const [confirmClear, setConfirmClear] = useState(false);
   const [editingNickname, setEditingNickname] = useState(false);
   const [draftName, setDraftName] = useState(nickname);
   const [busy, setBusy] = useState<'signin' | 'nickname' | null>(null);
@@ -62,7 +59,6 @@ export const MathRushLeaderboardModal: React.FC<MathRushLeaderboardModalProps> =
     if (isOpen) {
       setDraftName(nickname);
       setEditingNickname(false);
-      setConfirmClear(false);
       setActionError(null);
       setBusy(null);
     }
@@ -152,10 +148,7 @@ export const MathRushLeaderboardModal: React.FC<MathRushLeaderboardModalProps> =
           </div>
           <button
             type="button"
-            onClick={() => {
-              setConfirmClear(false);
-              onClose();
-            }}
+            onClick={onClose}
             aria-label="Close leaderboard"
             className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-700/60 hover:text-slate-100"
           >
@@ -328,34 +321,9 @@ export const MathRushLeaderboardModal: React.FC<MathRushLeaderboardModalProps> =
 
         {/* Footer Controls */}
         <div className="mt-4 flex shrink-0 items-center justify-between gap-2">
-          {!showCloud && localEntries.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!confirmClear) {
-                  setConfirmClear(true);
-                } else {
-                  onClearLocal();
-                  setConfirmClear(false);
-                }
-              }}
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
-                confirmClear
-                  ? 'border-rose-500/70 bg-rose-500/15 text-rose-300'
-                  : 'border-slate-700 bg-[#0F172A] text-slate-400 hover:text-rose-300'
-              }`}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{confirmClear ? 'Confirm Clear' : 'Clear Local'}</span>
-            </button>
-          )}
-
           <button
             type="button"
-            onClick={() => {
-              setConfirmClear(false);
-              onStartRush();
-            }}
+            onClick={onStartRush}
             className="inline-flex flex-1 min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 active:scale-[0.98]"
           >
             <Zap className="h-4 w-4" aria-hidden="true" />
